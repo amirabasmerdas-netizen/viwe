@@ -61,6 +61,14 @@ async def guard(msg: types.Message) -> bool:
     return True
 
 
+async def guard_cb(cb: types.CallbackQuery) -> bool:
+    """Guard for callback queries — checks cb.from_user (the actual user, not the bot)."""
+    if not is_admin(cb.from_user.id):
+        await cb.answer("⛔ دسترسی ندارید.", show_alert=True)
+        return False
+    return True
+
+
 guard_admin = guard
 
 
@@ -221,6 +229,7 @@ async def show_view_toggle(msg: types.Message):
 
 @router.callback_query(F.data.startswith("view:"))
 async def cb_view_toggle(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     from core.listener import set_view_paused, is_view_paused
     action = cb.data.split(":")[1]
     if action == "pause":
@@ -299,6 +308,7 @@ async def show_group(msg: types.Message):
 
 @router.callback_query(F.data == "grp:set")
 async def cb_group_set(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     await cb.message.edit_text(
         "🎯 <b>تنظیم گروه هدف</b>\n\n"
         "یوزرنیم یا لینک گروه رو بفرست (پیشنهادی):\n"
@@ -367,7 +377,7 @@ async def set_group_id(msg: types.Message, state: FSMContext):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data == "grp:set2")
 async def cb_group_set2(cb: types.CallbackQuery, state: FSMContext):
-    if not await guard(cb): return
+    if not await guard_cb(cb): return
     cur = _get_group2()
     cur_line = f"\n🆔 گروه دوم فعلی: <code>{db.fmt_group(cur)}</code>" if cur else ""
     await cb.message.edit_text(
@@ -432,7 +442,7 @@ async def set_group2_id(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "grp:del2")
 async def cb_group_del2(cb: types.CallbackQuery):
-    if not await guard(cb): return
+    if not await guard_cb(cb): return
     db.set_target_group2(None)
     try:
         from core.listener import ensure_group_listener
@@ -446,6 +456,7 @@ async def cb_group_del2(cb: types.CallbackQuery):
 
 @router.callback_query(F.data.startswith("grp:"))
 async def cb_group(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     data     = cb.data.split(":")[1]
     group_id = _get_group_id()
 
@@ -577,6 +588,7 @@ async def show_use_members(msg: types.Message):
 
 @router.callback_query(F.data.startswith("mem:"))
 async def cb_use_members(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     action = cb.data.split(":")[1]
 
     if action == "start_bot":
@@ -1195,6 +1207,7 @@ class _FJState(_SG):
 
 @router.callback_query(F.data == "fj:back")
 async def cb_fj_back(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     await cb.answer()
     enabled = db.get_setting("fj_enabled", "0") == "1"
     leave_days = int(db.get_setting("fj_leave_days", "1"))
@@ -1218,6 +1231,7 @@ async def cb_fj_back(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fj:toggle")
 async def cb_fj_toggle(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     current = db.get_setting("fj_enabled", "0") == "1"
     new_val = "0" if current else "1"
     db.set_setting("fj_enabled", new_val)
@@ -1244,6 +1258,7 @@ async def cb_fj_toggle(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fj:settings")
 async def cb_fj_settings(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     await cb.answer()
     enabled          = db.get_setting("fj_enabled", "0") == "1"
     leave_days       = int(db.get_setting("fj_leave_days", "1"))
@@ -1274,6 +1289,7 @@ async def cb_fj_settings(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fj:set_join_interval")
 async def cb_fj_set_join_interval(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     await cb.answer()
     cur = int(db.get_setting("fj_join_interval_min", "10"))
     await cb.message.answer(
@@ -1303,6 +1319,7 @@ async def fj_set_join_interval(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "fj:set_batch_size")
 async def cb_fj_set_batch_size(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     await cb.answer()
     cur = int(db.get_setting("fj_batch_size", "5"))
     await cb.message.answer(
@@ -1332,6 +1349,7 @@ async def fj_set_batch_size(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "fj:set_leave_days")
 async def cb_fj_set_leave_days(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     await cb.answer()
     cur = int(db.get_setting("fj_leave_days", "1"))
     await cb.message.answer(
@@ -1364,6 +1382,7 @@ async def fj_set_leave_days(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "fj:set_acc_count")
 async def cb_fj_set_acc_count(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     await cb.answer()
     cur   = int(db.get_setting("fj_acc_count", "0"))
     total = len(db.get_all_accounts())
@@ -1398,6 +1417,7 @@ async def fj_set_acc_count(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "fj:leave_all")
 async def cb_fj_leave_all(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     await cb.answer("⏳ شروع ترک همه گروه‌ها و کانال‌ها...")
     await cb.message.answer(
         "⏳ <b>در حال ترک همه گروه‌ها و کانال‌ها...</b>\n"
@@ -1409,6 +1429,7 @@ async def cb_fj_leave_all(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fj:run")
 async def cb_fj_run(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     await cb.answer("⏳ شروع جوین اجباری...")
     group_id = _get_group_id()
     if not group_id:
@@ -1976,6 +1997,7 @@ async def show_settings(msg: types.Message):
 
 @router.callback_query(F.data.startswith("set:"))
 async def cb_settings(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     data = cb.data.split(":")[1]
 
     if data == "smart_scheduler":
@@ -2125,6 +2147,7 @@ def _build_num_shifts_text(pool) -> str:
 
 @router.callback_query(F.data.startswith("ns:set:"))
 async def cb_ns_set(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     """تغییر تعداد شیفت‌ها و توزیع خودکار اکانت‌ها"""
     if not is_admin(cb.from_user.id):
         await cb.answer("⛔ دسترسی ندارید.", show_alert=True)
@@ -2170,6 +2193,7 @@ async def cb_ns_set(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "ns:redistribute")
 async def cb_ns_redistribute(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     """توزیع مجدد اکانت‌ها روی شیفت‌های فعلی (بدون تغییر تعداد)"""
     if not is_admin(cb.from_user.id):
         await cb.answer("⛔ دسترسی ندارید.", show_alert=True)
@@ -2208,6 +2232,7 @@ async def cb_ns_redistribute(cb: types.CallbackQuery):
 # تنظیم بازه شیفت — پیش‌فرض
 @router.callback_query(F.data.startswith("stm:preset:"))
 async def cb_shift_timing_preset(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     _, _, mn_str, mx_str = cb.data.split(":")
     mn = int(mn_str) * 60
     mx = int(mx_str) * 60
@@ -2228,6 +2253,7 @@ async def cb_shift_timing_preset(cb: types.CallbackQuery):
 # تنظیم بازه شیفت — دستی
 @router.callback_query(F.data == "stm:custom")
 async def cb_shift_timing_custom(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     await cb.message.edit_text(
         "⏱️ <b>بازه دلخواه</b>\n\n"
         "دو عدد بفرست (دقیقه):\n"
@@ -2269,6 +2295,7 @@ async def set_shift_timing(msg: types.Message, state: FSMContext):
 # انتخاب شیفت فعال
 @router.callback_query(F.data.startswith("shift:select:"))
 async def cb_shift_select(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     shift = int(cb.data.split(":")[2])
     from core.pool import POOL
     old = POOL.active_shift
@@ -2318,7 +2345,7 @@ async def cb_shift_select(cb: types.CallbackQuery):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data.startswith("sched:"))
 async def cb_smart_sched(cb: types.CallbackQuery):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     action = cb.data.split(":")[1]
     from core.smart_scheduler import get_smart_scheduler, get_mode, set_mode, _SMART_STATE
 
@@ -2423,6 +2450,7 @@ async def manual_rotate(msg: types.Message):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data == "menu:main")
 async def cb_main_menu(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     await state.clear()
     try:
         await cb.message.edit_text("👇 از منوی زیر انتخاب کنید:")
@@ -2436,6 +2464,7 @@ async def cb_main_menu(cb: types.CallbackQuery, state: FSMContext):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data.startswith("status:"))
 async def cb_status(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     data   = cb.data.split(":")[1]
     counts = db.count_by_status()
     if data == "refresh":
@@ -2452,6 +2481,7 @@ async def cb_status(cb: types.CallbackQuery):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data.startswith("acc:"))
 async def cb_accounts(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     d = cb.data.split(":", 2)
     action = d[1]
 
@@ -2535,6 +2565,7 @@ async def cb_accounts(cb: types.CallbackQuery, state: FSMContext):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data.startswith("stats:"))
 async def cb_stats(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     data = cb.data.split(":")[1]
 
     if data == "general":
@@ -2629,6 +2660,7 @@ async def cb_stats(cb: types.CallbackQuery):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data.startswith("cfm:"))
 async def cb_confirm(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     d      = cb.data.split(":")
     action = d[2] if len(d) > 2 else ""
     yes    = d[1] == "yes"
@@ -2641,6 +2673,7 @@ async def cb_confirm(cb: types.CallbackQuery):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data.startswith("add:method:"))
 async def cb_add_method(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     if not is_admin(cb.from_user.id):
         await cb.answer("⛔ دسترسی ندارید.", show_alert=True)
         return
@@ -3420,6 +3453,7 @@ class _VGState(StatesGroup):
 # ─────────────────────────────────────────────────────────
 @router.callback_query(F.data == "menu:settings")
 async def cb_back_settings(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     from bot.keyboards import settings_menu
     from core.pool import POOL
     mn = int(db.get_setting("shift_min_sec", Config.SHIFT_MIN_SEC)) // 60
@@ -3951,7 +3985,7 @@ class _FwdState(_SG2):
 
 @router.callback_query(F.data == "mem:forward_relay")
 async def cb_fwd_menu(cb: types.CallbackQuery):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     g1 = _get_group_id()
     g2 = _get_group2()
     await cb.message.edit_text(
@@ -3964,6 +3998,7 @@ async def cb_fwd_menu(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fwd:menu")
 async def cb_fwd_back_menu(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     g1 = _get_group_id()
     g2 = _get_group2()
     try:
@@ -4000,6 +4035,7 @@ def _fwd_status_text(g1, g2) -> str:
 
 @router.callback_query(F.data == "fwd:stats")
 async def cb_fwd_stats(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     g1 = _get_group_id()
     g2 = _get_group2()
     try:
@@ -4017,8 +4053,9 @@ async def cb_fwd_stats(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fwd:start")
 async def cb_fwd_start(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     global _fwd_task, _fwd_stats
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
 
     g1 = _get_group_id()
     g2 = _get_group2()
@@ -4055,6 +4092,7 @@ async def cb_fwd_start(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fwd:stop")
 async def cb_fwd_stop(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     global _fwd_task
     if _fwd_task and not _fwd_task.done():
         _fwd_task.cancel()
@@ -4081,6 +4119,7 @@ async def cb_fwd_stop(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fwd:settings")
 async def cb_fwd_settings(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     delay = int(db.get_setting("fwd_delay_sec", "5"))
     try:
         await cb.message.edit_text(
@@ -4098,6 +4137,7 @@ async def cb_fwd_settings(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "fwd:set_delay")
 async def cb_fwd_set_delay(cb: types.CallbackQuery, state: FSMContext):
+    if not await guard_cb(cb): return
     cur = int(db.get_setting("fwd_delay_sec", "5"))
     await cb.message.answer(
         f"⏱ <b>تاخیر بین هر فوروارد (ثانیه)</b>\n\n"
@@ -4368,8 +4408,9 @@ async def _fwd_join_channels_from_msg(client, bot_msg) -> list:
 
 @router.callback_query(F.data == "ep:menu")
 async def cb_ep_menu(cb: types.CallbackQuery):
+    if not await guard_cb(cb): return
     """نمایش منوی تغییر مشخصات"""
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     await cb.message.edit_text(
         "✏️ <b>تغییر مشخصات اکانت‌ها</b>\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -4384,7 +4425,7 @@ async def cb_ep_menu(cb: types.CallbackQuery):
 
 @router.callback_query(F.data == "ep:names")
 async def cb_ep_names(cb: types.CallbackQuery, state: FSMContext):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     total = len(db.get_all_accounts())
     await cb.message.edit_text(
         "📝 <b>تغییر نام اکانت‌ها</b>\n"
@@ -4475,7 +4516,7 @@ async def ep_receive_names(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "ep:bios")
 async def cb_ep_bios(cb: types.CallbackQuery, state: FSMContext):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     total = len(db.get_all_accounts())
     await cb.message.edit_text(
         "📄 <b>تغییر بیو اکانت‌ها</b>\n"
@@ -4560,7 +4601,7 @@ async def ep_receive_bios(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "ep:usernames")
 async def cb_ep_usernames(cb: types.CallbackQuery, state: FSMContext):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     total = len(db.get_all_accounts())
     await cb.message.edit_text(
         "🔑 <b>تغییر یوزرنیم اکانت‌ها</b>\n"
@@ -4646,7 +4687,7 @@ async def ep_receive_usernames(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "ep:photos")
 async def cb_ep_photos(cb: types.CallbackQuery, state: FSMContext):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     total = len(db.get_all_accounts())
     await cb.message.edit_text(
         "🖼 <b>تغییر عکس پروفایل اکانت‌ها</b>\n"
@@ -4774,7 +4815,7 @@ async def ep_receive_photos_zip(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "ep:group_photos")
 async def cb_ep_group_photos(cb: types.CallbackQuery, state: FSMContext):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     # خواندن گروه‌های فعال
     g1 = db.get_setting("group_id")
     g2 = db.get_setting("group_id2")
@@ -4934,7 +4975,7 @@ async def ep_cancel(msg: types.Message, state: FSMContext):
 
 @router.callback_query(F.data == "menu:accounts")
 async def cb_menu_accounts(cb: types.CallbackQuery):
-    if not await guard(cb.message): return
+    if not await guard_cb(cb): return
     total  = len(db.get_all_accounts())
     online = db.count_by_status().get("online", 0)
     await cb.message.edit_text(
