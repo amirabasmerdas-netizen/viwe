@@ -283,6 +283,85 @@ def delete_account(phone: str):
     sb.table("accounts").delete().eq("phone", phone).execute()
 
 
+# ── خطاهای مرگبار Telethon — اکانت باید کلاً پاک بشه ─────────
+FATAL_SESSION_ERRORS: tuple = (
+    "AuthKeyError",
+    "SessionRevokedError",
+    "UserDeactivatedBanError",
+    "AuthKeyUnregisteredError",
+    "AuthKeyDuplicatedError",
+    "SessionExpiredError",
+)
+
+
+def is_fatal_session_error(exc: Exception) -> bool:
+    """آیا این exception باعث میشه session برای همیشه بمیره؟"""
+    return type(exc).__name__ in FATAL_SESSION_ERRORS
+
+
+def purge_account(phone: str, reason: str = "") -> bool:
+    """اکانت رو کلاً از دیتابیس پاک می‌کنه — انگار هیچ‌وقت نبوده.
+
+    - ردیف accounts حذف میشه
+    - pool هم live drop میشه (اگه import ممکن باشه)
+    - شمارش اکانت‌ها و توزیع شیفت‌ها از اون به بعد این اکانت رو نمی‌بینن
+
+    Returns True اگه پاک شد، False اگه اکانت اصلاً وجود نداشت.
+    """
+    if not get_account(phone):
+        return False
+
+    # ── حذف از pool زنده (اگه pool در حافظه باشه) ──
+    try:
+        import sys as _sys
+        mod = _sys.modules.get("core.pool")
+        pool = getattr(mod, "POOL", None) if mod else None
+        if pool is not None:
+            # همه ردپاهای اکانت از pool پاک میشن
+            import asyncio as _aio
+            try:
+                loop = _aio.get_running_loop()
+                loop.create_task(_async_pool_drop(pool, phone))
+            except RuntimeError:
+                # خارج از event loop — sync drop
+                _sync_pool_drop(pool, phone)
+    except Exception as _pe:
+        debug_log("purge", "pool_drop", "WARN", f"{phone}: {_pe}")
+
+    # ── حذف از دیتابیس ──
+    delete_account(phone)
+    debug_log("purge", "purge_account", "PURGED",
+              f"{phone} حذف شد — {reason[:200]}")
+    return True
+
+
+def _sync_pool_drop(pool, phone: str):
+    """حذف sync از ساختارهای pool بدون disconnect (نمیشه بدون event loop)."""
+    pool.blacklist.discard(phone)
+    pool.errors.pop(phone, None)
+    pool._retry_after.pop(phone, None)
+    if phone in pool.all_phones:
+        pool.all_phones.remove(phone)
+    for v in pool.shifts.values():
+        if phone in v:
+            v.remove(phone)
+    pool.clients.pop(phone, None)   # بدون disconnect — در sync context
+
+
+async def _async_pool_drop(pool, phone: str):
+    """حذف async از pool با disconnect کامل."""
+    await pool.drop(phone)          # disconnect + clients.pop
+    async with pool.lock:
+        pool.blacklist.discard(phone)
+        pool.errors.pop(phone, None)
+        pool._retry_after.pop(phone, None)
+        if phone in pool.all_phones:
+            pool.all_phones.remove(phone)
+        for v in pool.shifts.values():
+            if phone in v:
+                v.remove(phone)
+
+
 def count_by_status() -> dict:
     counts: dict = {}
     for row in _fetch_all("accounts", "status"):

@@ -638,6 +638,19 @@ async def cb_use_members(cb: types.CallbackQuery, state: FSMContext):
         await cb.answer()
         await _show_fixed_channels_list(cb.message)
 
+    elif action == "forward_relay":
+        # ⚠️ این callback (mem:forward_relay) قبلاً اینجا هندل نمی‌شد و بی‌صدا
+        # قورت داده می‌شد — چون این هندلر startswith("mem:") هست و زودتر از
+        # هندلر اختصاصی cb_fwd_menu ثبت شده، دکمه هیچ واکنشی نشون نمی‌داد.
+        await cb.answer()
+        g1 = _get_group_id()
+        g2 = _get_group2()
+        await cb.message.answer(
+            _fwd_status_text(g1, g2),
+            reply_markup=forward_relay_menu(_fwd_running()),
+            parse_mode="HTML",
+        )
+
     elif action == "back":
         await cb.answer()
         total = len(db.get_all_accounts())
@@ -733,9 +746,13 @@ async def _probe_with_any_account(task_coro_factory, accounts: list, timeout: in
             result = await asyncio.wait_for(task_coro_factory(c), timeout=timeout)
             return result
         except dead_errors as e:
-            # session مرده — اکانت بعدی
+            # session مرده — اکانت رو از دیتابیس پاک کن، نه فقط skip
             last_err = e
             db.debug_log("probe", a["phone"], "DEAD", str(e)[:80])
+            try:
+                db.purge_account(a["phone"], reason=f"probe dead: {type(e).__name__}")
+            except Exception as _pe:
+                db.debug_log("probe", a["phone"], "PURGE_FAIL", str(_pe)[:80])
             continue
         except Exception as e:
             last_err = e
@@ -4472,7 +4489,10 @@ async def ep_receive_names(msg: types.Message, state: FSMContext):
         try:
             from core.engine import make_client
             from telethon.tl.functions.account import UpdateProfileRequest as EditProfileRequest
-            c = await make_client(acc)
+            ss = db.get_session(acc["phone"])
+            if not ss:
+                raise RuntimeError("session خالیه")
+            c = make_client(ss, phone=acc["phone"])
             await c.connect()
             # تقسیم نام به first و last
             parts = name.split(" ", 1)
@@ -4562,7 +4582,10 @@ async def ep_receive_bios(msg: types.Message, state: FSMContext):
         try:
             from core.engine import make_client
             from telethon.tl.functions.account import UpdateProfileRequest as EditProfileRequest
-            c = await make_client(acc)
+            ss = db.get_session(acc["phone"])
+            if not ss:
+                raise RuntimeError("session خالیه")
+            c = make_client(ss, phone=acc["phone"])
             await c.connect()
             await c(EditProfileRequest(about=bio))
             ok += 1
@@ -4648,7 +4671,10 @@ async def ep_receive_usernames(msg: types.Message, state: FSMContext):
         try:
             from core.engine import make_client
             from telethon.tl.functions.account import UpdateUsernameRequest
-            c = await make_client(acc)
+            ss = db.get_session(acc["phone"])
+            if not ss:
+                raise RuntimeError("session خالیه")
+            c = make_client(ss, phone=acc["phone"])
             await c.connect()
             await c(UpdateUsernameRequest(username=username))
             ok += 1
@@ -4774,7 +4800,10 @@ async def ep_receive_photos_zip(msg: types.Message, state: FSMContext):
             try:
                 from core.engine import make_client
                 from telethon.tl.functions.photos import UploadProfilePhotoRequest
-                c = await make_client(acc)
+                ss = db.get_session(acc["phone"])
+                if not ss:
+                    raise RuntimeError("session خالیه")
+                c = make_client(ss, phone=acc["phone"])
                 await c.connect()
                 uploaded = await c.upload_file(photo_path)
                 await c(UploadProfilePhotoRequest(file=uploaded))
@@ -4920,7 +4949,10 @@ async def ep_receive_group_photos_zip(msg: types.Message, state: FSMContext):
 
         c = None
         try:
-            c = await make_client(online_acc)
+            _ss = db.get_session(online_acc["phone"])
+            if not _ss:
+                raise RuntimeError("session اکانت انتخابی خالیه")
+            c = make_client(_ss, phone=online_acc["phone"])
             await c.connect()
 
             for idx, (group_ref, photo_path) in enumerate(zip(groups, photos), 1):
